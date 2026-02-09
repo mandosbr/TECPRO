@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Controle de Produção FTTH</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background-color: #f3f4f6; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
+    .card { background: white; padding: 14px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.08); margin-bottom: 12px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border-bottom: 1px solid #e5e7eb; padding: 8px; text-align: left; font-size: 12px; }
+    th { font-size: 11px; text-transform: uppercase; color: #6b7280; font-weight: bold; }
+    .pill { padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 11px; display: inline-block; }
+    .ok { background: #dcfce7; color: #166534; }
+    .qb { background: #fee2e2; color: #991b1b; }
+    .muted { color: #6b7280; }
+    .group-header { background: #f0f9ff; font-weight: bold; color: #0369a1; padding: 8px; cursor: pointer; user-select: none; }
+    .group-header:hover { background: #e0f2fe; }
+    .detail-row { transition: all 0.2s ease; }
+    .detail-row.hidden { display: none; }
+    button { transition: all 0.2s ease; }
+    button:active { transform: scale(0.98); }
+    .counter-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 24px;
+      height: 24px;
+      border-radius: 12px;
+      background: #3b82f6;
+      color: white;
+      font-weight: bold;
+      font-size: 12px;
+      padding: 0 8px;
+    }
+    .alert { padding: 12px; border-radius: 8px; margin-bottom: 8px; }
+    .alert-success { background: #dcfce7; border-left: 4px solid #16a34a; color: #166534; }
+    .alert-warning { background: #fef3c7; border-left: 4px solid #f59e0b; color: #92400e; }
+    .alert-error { background: #fee2e2; border-left: 4px solid #dc2626; color: #991b1b; }
+    .alert-info { background: #dbeafe; border-left: 4px solid #3b82f6; color: #1e40af; }
+    .chevron { display: inline-block; transition: transform 0.2s ease; margin-right: 6px; }
+    .chevron.open { transform: rotate(90deg); }
+    .day-summary { display: inline-flex; gap: 8px; margin-left: 12px; font-size: 11px; font-weight: normal; align-items: center; }
+  </style>
+</head>
+
+<body class="p-4">
+
+  <div class="mb-3">
+    <h1 class="text-2xl font-bold text-blue-800">Produção Técnico</h1>
+    <p class="text-sm muted">Ciclo (competência) de <b>21</b> até <b>20</b>.</p>
+  </div>
+
+  <!-- DATA E NAVEGAÇÃO -->
+  <div class="card">
+    <h2 class="font-bold mb-2">Data de Lançamento</h2>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+      <div>
+        <label class="text-xs font-bold muted">Data</label>
+        <input id="launchDate" type="date" class="w-full p-2 border rounded" />
+      </div>
+
+      <div>
+        <label class="text-xs font-bold muted">Dia da semana</label>
+        <div class="p-2 border rounded bg-gray-50 text-sm font-bold">
+          <span id="dowLabel">-</span>
+        </div>
+      </div>
+
+      <div>
+        <label class="text-xs font-bold muted">Período (automático)</label>
+        <div class="p-2 border rounded bg-gray-50 text-sm">
+          <b id="cycleRange">--/--/---- a --/--/----</b>
+        </div>
+      </div>
+    </div>
+
+    <div class="mt-2 flex gap-2">
+      <button id="btnDiaAnterior" type="button" class="flex-1 bg-blue-500 text-white py-2 rounded font-bold hover:bg-blue-600">← Dia anterior</button>
+      <button id="btnProxDia" type="button" class="flex-1 bg-blue-500 text-white py-2 rounded font-bold hover:bg-blue-600">Próximo dia →</button>
+    </div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div class="grid grid-cols-2 gap-3 mb-4">
+    <div class="card text-center">
+      <p class="text-xs muted font-bold">Pontos (no ciclo)</p>
+      <p id="totalPontos" class="text-2xl font-bold text-blue-700">0,00</p>
+    </div>
+
+    <div class="card text-center">
+      <p class="text-xs muted font-bold">Eficácia (OK / Total)</p>
+      <p id="eficacia" class="text-2xl font-bold text-green-700">100%</p>
+    </div>
+
+    <div class="card text-center">
+      <p class="text-xs muted font-bold">Dias trabalhados</p>
+      <p id="diasTrab" class="text-2xl font-bold text-slate-800">0</p>
+    </div>
+
+    <div class="card text-center">
+      <p class="text-xs muted font-bold">Média OK/Dia</p>
+      <p id="mediaOK" class="text-2xl font-bold text-orange-600">0,00</p>
+    </div>
+
+    <div class="card text-center col-span-2">
+      <p class="text-xs muted font-bold">Média Pts/Dia</p>
+      <p id="mediaPts" class="text-2xl font-bold text-purple-700">0,00</p>
+    </div>
+
+    <div class="card text-center col-span-2 bg-green-50">
+      <p class="text-xs muted font-bold">💰 ESTIMATIVA TOTAL</p>
+      <p id="estimativaFinanceira" class="text-3xl font-bold text-green-800">R$ 0,00</p>
+      <div class="text-xs muted mt-2 space-y-1" id="financeBreakdown"></div>
+    </div>
+  </div>
+
+  <!-- ALERTAS -->
+  <div id="bonusAlerts"></div>
+
+  <!-- LANÇAMENTO -->
+  <div class="card">
+    <h2 class="font-bold mb-2">Novo Lançamento</h2>
+
+    <label class="text-xs font-bold muted">Atividade</label>
+    <select id="atividade" class="w-full p-2 border rounded mb-3"></select>
+
+    <div class="flex gap-2 mb-3">
+      <button id="btnOK" type="button" class="flex-1 bg-green-600 text-white py-3 rounded font-bold text-lg hover:bg-green-700">✓ OK</button>
+      <button id="btnQB" type="button" class="flex-1 bg-red-600 text-white py-3 rounded font-bold text-lg hover:bg-red-700">✗ QUEBRA</button>
+    </div>
+
+    <div class="mb-3 p-3 bg-blue-50 rounded border border-blue-200">
+      <p class="text-xs font-bold muted mb-2">Atividades lançadas neste dia:</p>
+      <div id="contadorAtividades" class="flex gap-2 flex-wrap">
+        <p class="text-sm muted">Nenhuma ainda</p>
+      </div>
+    </div>
+
+    <div class="flex gap-2">
+      <button id="btnClearDay" type="button" class="flex-1 bg-yellow-500 text-white py-2 rounded font-bold text-sm hover:bg-yellow-600">🗑 Limpar dia</button>
+      <button id="btnClearCycle" type="button" class="flex-1 bg-gray-300 py-2 rounded font-bold text-sm hover:bg-gray-400">🗑 Limpar ciclo</button>
+      <button id="btnClearAll" type="button" class="flex-1 bg-gray-400 py-2 rounded font-bold text-sm text-white hover:bg-gray-500">🗑 Limpar tudo</button>
+    </div>
+  </div>
+
+  <!-- RESUMO DO DIA -->
+  <div class="card">
+    <h2 class="font-bold mb-2">Resumo do Dia (<span id="resumoDia">--/--/----</span>)</h2>
+    <div id="resumoDiaContainer" class="text-sm space-y-2">
+      <p class="muted">Nenhuma atividade lançada hoje.</p>
+    </div>
+  </div>
+
+  <!-- REGRAS -->
+  <div class="card">
+    <h2 class="font-bold mb-2">📋 Regras de Bonificação</h2>
+    <div class="text-xs space-y-2">
+      <div class="p-2 bg-gray-50 rounded">
+        <p class="font-bold text-blue-800">RV (Remuneração Variável)</p>
+        <p>• Acima de 70 pts: <b>R$ 25</b> por ponto excedente</p>
+        <p>• Até 70 pts: <b>R$ 100</b> fixo + <b>R$ 1</b> por ponto</p>
+      </div>
+      <div class="p-2 bg-gray-50 rounded">
+        <p class="font-bold text-green-800">Bônus Eficácia + Produtividade</p>
+        <p>• Eficácia ≥ 70% <b>E</b> Média OK/dia ≥ 3,5 = <b>R$ 200</b></p>
+      </div>
+      <div class="p-2 bg-gray-50 rounded">
+        <p class="font-bold text-purple-800">Bônus Multiskill (Média Pts/Dia)</p>
+        <p>• ≥ 5,5 pts/dia = <b>R$ 400</b></p>
+        <p>• ≥ 5,0 pts/dia = <b>R$ 300</b></p>
+        <p>• ≥ 4,5 pts/dia = <b>R$ 200</b></p>
+        <p>• &lt; 4,5 pts/dia = <b>R$ 0</b></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- HISTÓRICO -->
+  <div class="card">
+    <div class="flex items-center justify-between mb-2">
+      <h2 class="font-bold">Lançamentos (no ciclo)</h2>
+      <div class="flex gap-2">
+        <button id="btnExpandAll" type="button" class="text-xs bg-blue-100 text-blue-700 px-3 py-1 rounded font-bold hover:bg-blue-200">Expandir tudo</button>
+        <button id="btnCollapseAll" type="button" class="text-xs bg-gray-100 text-gray-700 px-3 py-1 rounded font-bold hover:bg-gray-200">Retrair tudo</button>
+      </div>
+    </div>
+    <div class="text-xs muted mb-2">Total: <b id="totalAtiv">0</b> | OK: <b id="totalOK">0</b> | Quebras: <b id="totalQuebras">0</b></div>
+
+    <div class="overflow-auto">
+      <table>
+        <thead>
+          <tr>
+            <th colspan="2">Data / Atividade</th>
+            <th>Status</th>
+            <th class="text-right">Pontos</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const POINTS_GROUPS = {
+      "3.42": ["Inst. Triple Play","Inst. TV + Banda","ME Banda + TV","ME Triple Play"],
+      "2.39": ["Inst. TV","Inst. TV + Linha","Inst. TV Avulsa"],
+      "2.28": ["Inst. Banda","Inst. Banda Larga Avulsa","Inst. Banda + Linha","ME Banda + Linha","ME Banda"],
+      "1.40": ["Inst. Linha","ME Linha","Alt. Novo Ponto TV"],
+      "1.33": ["Ext. Ponto Banda Larga","Alt. Rede Interna TV","Reins. de Linha","Reins. Ponto Banda Larga"],
+      "1.00": ["Defeito (Banda/Linha/TV)"],
+      "0.89": ["Upgrade Banda Larga"],
+      "0.50": ["Retirar Ponto TV"],
+      "0.15": ["Retirar Ponto Banda Larga"],
+    };
+
+    const STORAGE_KEY = "fibercontrol_entries_v8";
+    let entries = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+
+    // Controle de quais dias estão expandidos
+    let expandedDays = {};
+
+    // ====== HELPERS
+    function toDateLocal(s) { return new Date(s + "T00:00:00"); }
+
+    function fmtDateBR(s) { return toDateLocal(s).toLocaleDateString("pt-BR"); }
+
+    function dayOfWeekPT(s) {
+      return ["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"][toDateLocal(s).getDay()];
+    }
+
+    function dayOfWeekShort(s) {
+      return ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"][toDateLocal(s).getDay()];
+    }
+
+    function fmtNumber(n) {
+      return (n || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function fmtBRL(n) {
+      return (n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    }
+
+    function getCycle(dateStr) {
+      const ref = toDateLocal(dateStr);
+      const y = ref.getFullYear(), m = ref.getMonth(), d = ref.getDate();
+      let start, end;
+      if (d >= 21) { 
+        start = new Date(y, m, 21); 
+        end = new Date(y, m + 1, 20); 
+      } else { 
+        start = new Date(y, m - 1, 21); 
+        end = new Date(y, m, 20); 
+      }
+      return { start, end };
+    }
+
+    function inCycle(dateStr, cycle) {
+      const d = toDateLocal(dateStr);
+      return d >= cycle.start && d <= cycle.end;
+    }
+
+    function cycleLabel(c) {
+      return `${c.start.toLocaleDateString("pt-BR")} a ${c.end.toLocaleDateString("pt-BR")}`;
+    }
+
+    function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(entries)); }
+
+    function computeStats(cycle) {
+      const ic = entries.filter(e => inCycle(e.date, cycle));
+      const ok = ic.filter(e => e.status === "OK").length;
+      const quebra = ic.filter(e => e.status === "QUEBRA").length;
+      const totalAtiv = ic.length;
+      const pontos = ic.reduce((a, e) => a + (e.status === "OK" ? e.points : 0), 0);
+      const diasTrab = new Set(ic.map(e => e.date)).size;
+      const eficacia = totalAtiv > 0 ? (ok / totalAtiv) * 100 : 100;
+      const mediaOK = diasTrab > 0 ? ok / diasTrab : 0;
+      const mediaPts = diasTrab > 0 ? pontos / diasTrab : 0;
+
+      let rv = pontos > 70 ? (pontos - 70) * 25 : 100 + pontos;
+
+      let bonusEficacia = 0;
+      if (eficacia >= 70 && mediaOK >= 3.5) bonusEficacia = 200;
+
+      let bonusMultiskill = 0, faixaMultiskill = "< 4,5";
+      if (mediaPts >= 5.5) { bonusMultiskill = 400; faixaMultiskill = "≥ 5,5"; }
+      else if (mediaPts >= 5.0) { bonusMultiskill = 300; faixaMultiskill = "≥ 5,0"; }
+      else if (mediaPts >= 4.5) { bonusMultiskill = 200; faixaMultiskill = "≥ 4,5"; }
+
+      const total = rv + bonusEficacia + bonusMultiskill;
+
+      return { inCycle: ic, ok, quebra, totalAtiv, pontos, diasTrab, eficacia, mediaOK, mediaPts, rv, bonusEficacia, bonusMultiskill, faixaMultiskill, total };
+    }
+
+    function groupByPoints(arr) {
+      const g = {};
+      for (const e of arr) { 
+        const key = String(e.points);
+        if (!g[key]) g[key] = [];
+        g[key].push(e); 
+      }
+      return g;
+    }
+
+    // ====== RESUMO POR DIA (para mostrar no header retraído)
+    function getDaySummary(dateStr, cycle) {
+      const dayEntries = entries.filter(e => e.date === dateStr && inCycle(e.date, cycle));
+      const okCount = dayEntries.filter(e => e.status === "OK").length;
+      const qbCount = dayEntries.filter(e => e.status === "QUEBRA").length;
+      const pts = dayEntries.reduce((a, e) => a + (e.status === "OK" ? e.points : 0), 0);
+      return { total: dayEntries.length, okCount, qbCount, pts };
+    }
+
+    // ====== UI
+    function fillActivities() {
+      const sel = document.getElementById("atividade");
+      sel.innerHTML = "";
+      
+      for (const [points, labels] of Object.entries(POINTS_GROUPS)) {
+        const optGroup = document.createElement("optgroup");
+        optGroup.label = `${points} pts`;
+        
+        for (const label of labels) {
+          const opt = document.createElement("option");
+          opt.value = points;
+          opt.dataset.label = label;
+          opt.textContent = label;
+          optGroup.appendChild(opt);
+        }
+        sel.appendChild(optGroup);
+      }
+    }
+
+    function updateContadorAtividades(launchDate, cycle) {
+      const container = document.getElementById("contadorAtividades");
+      const dayEntries = entries.filter(e => e.date === launchDate && inCycle(e.date, cycle));
+
+      if (dayEntries.length === 0) {
+        container.innerHTML = '<p class="text-sm muted">Nenhuma ainda</p>';
+        return;
+      }
+
+      const grouped = groupByPoints(dayEntries);
+      let html = '';
+      
+      const sortedKeys = Object.keys(grouped).sort((a, b) => parseFloat(b) - parseFloat(a));
+      
+      for (const points of sortedKeys) {
+        const items = grouped[points];
+        const okC = items.filter(e => e.status === "OK").length;
+        const qbC = items.filter(e => e.status === "QUEBRA").length;
+        
+        if (okC > 0) html += `<div class="flex items-center gap-1"><span class="counter-badge">${okC}</span><span class="text-xs">OK - ${points}pts</span></div>`;
+        if (qbC > 0) html += `<div class="flex items-center gap-1"><span class="counter-badge" style="background:#ef4444">${qbC}</span><span class="text-xs">QBR - ${points}pts</span></div>`;
+      }
+      container.innerHTML = html;
+    }
+
+    function renderResumodia(launchDate, cycle) {
+      const container = document.getElementById("resumoDiaContainer");
+      document.getElementById("resumoDia").textContent = `${fmtDateBR(launchDate)} - ${dayOfWeekPT(launchDate)}`;
+
+      const dayEntries = entries.filter(e => e.date === launchDate && inCycle(e.date, cycle));
+
+      if (dayEntries.length === 0) {
+        container.innerHTML = '<p class="muted">Nenhuma atividade lançada hoje.</p>';
+        return;
+      }
+
+      const grouped = groupByPoints(dayEntries);
+      let html = '<div class="space-y-3">';
+
+      const sortedKeys = Object.keys(grouped).sort((a, b) => parseFloat(b) - parseFloat(a));
+
+      for (const points of sortedKeys) {
+        const items = grouped[points];
+        const okC = items.filter(e => e.status === "OK").length;
+        const qbC = items.filter(e => e.status === "QUEBRA").length;
+        const totalPts = okC * parseFloat(points);
+
+        html += `<div class="border-l-4 border-blue-400 pl-3">
+          <div class="font-bold text-blue-700">${points} pts</div>
+          <div class="text-sm text-gray-700">
+            ${okC > 0 ? `<span class="pill ok">${okC} OK</span>` : ""}
+            ${qbC > 0 ? `<span class="pill qb">${qbC} QUEBRA</span>` : ""}
+            <span class="font-bold ml-2">=</span>
+            <span class="font-bold text-green-600 ml-2">${fmtNumber(totalPts)} pts</span>
+          </div>
+          <div class="text-xs muted mt-1">`;
+
+        for (const item of items) {
+          html += `<div class="flex justify-between items-center mt-1 bg-gray-50 p-2 rounded">
+            <span>${item.activity} <span class="pill ${item.status === 'OK' ? 'ok' : 'qb'}">${item.status}</span></span>
+            <button class="btn-del text-xs text-red-600 font-bold" data-id="${item.id}">Excluir</button>
+          </div>`;
+        }
+        html += `</div></div>`;
+      }
+      html += '</div>';
+      container.innerHTML = html;
+
+      document.querySelectorAll(".btn-del").forEach(btn => {
+        btn.addEventListener("click", () => {
+          entries = entries.filter(e => e.id !== btn.dataset.id);
+          save();
+          const cy = getCycle(document.getElementById("launchDate").value);
+          renderResumodia(launchDate, cy);
+          updateContadorAtividades(launchDate, cy);
+          render(cy);
+        });
+      });
+    }
+
+    function renderBonusAlerts(stats) {
+      const c = document.getElementById("bonusAlerts");
+      let h = '';
+
+      h += stats.eficacia >= 70
+        ? `<div class="alert alert-success"><strong>✓ Eficácia:</strong> ${stats.eficacia.toFixed(1)}% ≥ 70%</div>`
+        : `<div class="alert alert-error"><strong>✗ Eficácia:</strong> ${stats.eficacia.toFixed(1)}% < 70% (faltam ${(70 - stats.eficacia).toFixed(1)}%)</div>`;
+
+      h += stats.mediaOK >= 3.5
+        ? `<div class="alert alert-success"><strong>✓ Média OK/Dia:</strong> ${fmtNumber(stats.mediaOK)} ≥ 3,50</div>`
+        : `<div class="alert alert-warning"><strong>⚠ Média OK/Dia:</strong> ${fmtNumber(stats.mediaOK)} < 3,50 (faltam ${fmtNumber(3.5 - stats.mediaOK)})</div>`;
+
+      if (stats.bonusEficacia > 0) h += `<div class="alert alert-success"><strong>💰 Bônus Eficácia:</strong> ${fmtBRL(stats.bonusEficacia)}</div>`;
+
+      h += stats.mediaPts >= 4.5
+        ? `<div class="alert alert-success"><strong>✓ Média Pts/Dia:</strong> ${fmtNumber(stats.mediaPts)} → Faixa ${stats.faixaMultiskill}</div>`
+        : `<div class="alert alert-warning"><strong>⚠ Média Pts/Dia:</strong> ${fmtNumber(stats.mediaPts)} < 4,50 (faltam ${fmtNumber(4.5 - stats.mediaPts)})</div>`;
+
+      if (stats.bonusMultiskill > 0) h += `<div class="alert alert-info"><strong>💎 Multiskill:</strong> ${fmtBRL(stats.bonusMultiskill)} (${stats.faixaMultiskill})</div>`;
+
+      c.innerHTML = h;
+    }
+
+    function toggleDay(dateStr) {
+      expandedDays[dateStr] = !expandedDays[dateStr];
+      const rows = document.querySelectorAll(`.detail-${dateStr.replace(/\//g, '-')}`);
+      rows.forEach(r => {
+        if (expandedDays[dateStr]) r.classList.remove("hidden");
+        else r.classList.add("hidden");
+      });
+      const chevron = document.getElementById(`chevron-${dateStr.replace(/\//g, '-')}`);
+      if (chevron) {
+        if (expandedDays[dateStr]) chevron.classList.add("open");
+        else chevron.classList.remove("open");
+      }
+    }
+
+    function expandAll() {
+      const cycle = getCycle(document.getElementById("launchDate").value);
+      const ic = entries.filter(e => inCycle(e.date, cycle));
+      const dates = [...new Set(ic.map(e => e.date))];
+      dates.forEach(d => { expandedDays[d] = true; });
+      render(cycle);
+    }
+
+    function collapseAll() {
+      const cycle = getCycle(document.getElementById("launchDate").value);
+      const ic = entries.filter(e => inCycle(e.date, cycle));
+      const dates = [...new Set(ic.map(e => e.date))];
+      dates.forEach(d => { expandedDays[d] = false; });
+      render(cycle);
+    }
+
+    function render(cycle) {
+      document.getElementById("cycleRange").textContent = cycleLabel(cycle);
+
+      const stats = computeStats(cycle);
+
+      document.getElementById("totalPontos").textContent = fmtNumber(stats.pontos);
+      document.getElementById("eficacia").textContent = `${stats.eficacia.toFixed(1)}%`;
+      document.getElementById("diasTrab").textContent = stats.diasTrab;
+      document.getElementById("mediaOK").textContent = fmtNumber(stats.mediaOK);
+      document.getElementById("mediaPts").textContent = fmtNumber(stats.mediaPts);
+
+      document.getElementById("estimativaFinanceira").textContent = fmtBRL(stats.total);
+      document.getElementById("financeBreakdown").innerHTML = `
+        <div class="grid grid-cols-2 gap-2 text-left">
+          <div>📊 RV (pontos):</div><div class="font-bold">${fmtBRL(stats.rv)}</div>
+          <div>🎯 Bônus Eficácia:</div><div class="font-bold">${fmtBRL(stats.bonusEficacia)}</div>
+          <div>💎 Bônus Multiskill:</div><div class="font-bold">${fmtBRL(stats.bonusMultiskill)}</div>
+          <div class="col-span-2 border-t pt-1 mt-1"></div>
+          <div class="font-bold">💰 TOTAL:</div><div class="font-bold text-green-700">${fmtBRL(stats.total)}</div>
+        </div>`;
+
+      document.getElementById("totalAtiv").textContent = stats.totalAtiv;
+      document.getElementById("totalOK").textContent = stats.ok;
+      document.getElementById("totalQuebras").textContent = stats.quebra;
+
+      const launchDate = document.getElementById("launchDate").value;
+      renderResumodia(launchDate, cycle);
+      updateContadorAtividades(launchDate, cycle);
+      renderBonusAlerts(stats);
+
+      // Tabela histórico com expand/collapse
+      const tbody = document.getElementById("tbody");
+      tbody.innerHTML = "";
+
+      const ordered = [...stats.inCycle].sort((a, b) => (a.date > b.date ? -1 : 1));
+      const dates = [...new Set(ordered.map(e => e.date))];
+
+      for (const date of dates) {
+        const dayItems = ordered.filter(e => e.date === date);
+        const summary = getDaySummary(date, cycle);
+        const isExpanded = expandedDays[date] === true;
+        const safeDate = date.replace(/\//g, '-');
+
+        // Header do dia (sempre visível)
+        const trHead = document.createElement("tr");
+        trHead.className = "group-header";
+        trHead.addEventListener("click", () => toggleDay(date));
+
+        const tdHead = document.createElement("td");
+        tdHead.colSpan = 5;
+        tdHead.innerHTML = `
+          <span class="chevron ${isExpanded ? 'open' : ''}" id="chevron-${safeDate}">▶</span>
+          <strong>${fmtDateBR(date)}</strong> (${dayOfWeekShort(date)})
+          <span class="day-summary">
+            <span class="pill ok">${summary.okCount} OK</span>
+            ${summary.qbCount > 0 ? `<span class="pill qb">${summary.qbCount} QBR</span>` : ''}
+            <span style="font-weight:bold; color:#059669;">${fmtNumber(summary.pts)} pts</span>
+          </span>
+        `;
+        trHead.appendChild(tdHead);
+        tbody.appendChild(trHead);
+
+        // Linhas de detalhe (expandíveis)
+        for (const e of dayItems) {
+          const tr = document.createElement("tr");
+          tr.className = `detail-row detail-${safeDate} ${isExpanded ? '' : 'hidden'}`;
+
+          const tdAct = document.createElement("td");
+          tdAct.colSpan = 2;
+          tdAct.textContent = e.activity;
+          tdAct.style.paddingLeft = "28px";
+
+          const tdStatus = document.createElement("td");
+          const span = document.createElement("span");
+          span.className = "pill " + (e.status === "OK" ? "ok" : "qb");
+          span.textContent = e.status;
+          tdStatus.appendChild(span);
+
+          const tdPts = document.createElement("td");
+          tdPts.className = "text-right";
+          tdPts.textContent = (e.status === "OK") ? fmtNumber(e.points) : "0,00";
+
+          const tdDel = document.createElement("td");
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "text-xs text-red-600 font-bold hover:text-red-800";
+          btn.textContent = "🗑";
+          btn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            entries = entries.filter(x => x.id !== e.id);
+            save();
+            render(cycle);
+          });
+          tdDel.appendChild(btn);
+
+          tr.appendChild(tdAct);
+          tr.appendChild(tdStatus);
+          tr.appendChild(tdPts);
+          tr.appendChild(tdDel);
+          tbody.appendChild(tr);
+        }
+      }
+    }
+
+    function setDowLabel() {
+      const d = document.getElementById("launchDate").value;
+      document.getElementById("dowLabel").textContent = d ? dayOfWeekPT(d) : "-";
+    }
+
+    function initDates() {
+      const t = new Date();
+      const s = `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;
+      document.getElementById("launchDate").value = s;
+      setDowLabel();
+    }
+
+    function addEntry(status) {
+      const launchDate = document.getElementById("launchDate").value;
+      if (!launchDate) { alert("Selecione a data."); return; }
+
+      const cycle = getCycle(launchDate);
+      if (!inCycle(launchDate, cycle)) { alert("Data fora do ciclo."); return; }
+
+      const sel = document.getElementById("atividade");
+      entries.push({
+        id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
+        date: launchDate,
+        activity: sel.options[sel.selectedIndex].dataset.label,
+        points: parseFloat(sel.value),
+        status
+      });
+
+      // Expande automaticamente o dia que acabou de lançar
+      expandedDays[launchDate] = true;
+
+      save();
+      render(cycle);
+    }
+
+    function changeDay(offset) {
+      const el = document.getElementById("launchDate");
+      const c = toDateLocal(el.value);
+      const n = new Date(c.getFullYear(), c.getMonth(), c.getDate() + offset);
+      el.value = `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;
+      setDowLabel();
+      const cycle = getCycle(el.value);
+      document.getElementById("cycleRange").textContent = cycleLabel(cycle);
+      renderResumodia(el.value, cycle);
+      updateContadorAtividades(el.value, cycle);
+    }
+
+    function clearDay() {
+      const d = document.getElementById("launchDate").value;
+      const cycle = getCycle(d);
+      const count = entries.filter(e => e.date === d && inCycle(e.date, cycle)).length;
+      if (!count) { alert("Nenhuma atividade nesse dia."); return; }
+      if (!confirm(`Apagar ${count} lançamentos deste dia?`)) return;
+      entries = entries.filter(e => e.date !== d);
+      save();
+      render(cycle);
+    }
+
+    function clearCycle() {
+      const cycle = getCycle(document.getElementById("launchDate").value);
+      if (!confirm("Apagar todos os lançamentos desse ciclo?")) return;
+      entries = entries.filter(e => !inCycle(e.date, cycle));
+      save();
+      render(cycle);
+    }
+
+    function clearAll() {
+      if (!confirm("Apagar TODOS os lançamentos?")) return;
+      entries = [];
+      save();
+      render(getCycle(document.getElementById("launchDate").value));
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      fillActivities();
+      initDates();
+
+      document.getElementById("btnOK").addEventListener("click", () => addEntry("OK"));
+      document.getElementById("btnQB").addEventListener("click", () => addEntry("QUEBRA"));
+      document.getElementById("btnProxDia").addEventListener("click", () => changeDay(1));
+      document.getElementById("btnDiaAnterior").addEventListener("click", () => changeDay(-1));
+      document.getElementById("btnClearDay").addEventListener("click", clearDay);
+      document.getElementById("btnClearCycle").addEventListener("click", clearCycle);
+      document.getElementById("btnClearAll").addEventListener("click", clearAll);
+      document.getElementById("btnExpandAll").addEventListener("click", expandAll);
+      document.getElementById("btnCollapseAll").addEventListener("click", collapseAll);
+
+      document.getElementById("launchDate").addEventListener("change", () => {
+        setDowLabel();
+        const cycle = getCycle(document.getElementById("launchDate").value);
+        document.getElementById("cycleRange").textContent = cycleLabel(cycle);
+        renderResumodia(document.getElementById("launchDate").value, cycle);
+        updateContadorAtividades(document.getElementById("launchDate").value, cycle);
+      });
+
+      const cycle = getCycle(document.getElementById("launchDate").value);
+      render(cycle);
+    });
+  </script>
+</body>
+</html>
